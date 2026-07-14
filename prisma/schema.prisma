@@ -1,0 +1,109 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // pooled connection (pgbouncer)
+  directUrl = env("DIRECT_URL") // direct connection, used for migrations
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  EXPERT
+  ADMIN
+}
+
+enum ConsultationStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model Profile {
+  id         String   @id @default(uuid())
+  authUserId String   @unique // maps to Supabase auth.users.id
+  fullName   String?
+  role       Role     @default(USER)
+  phone      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  decisions     Decision[]
+  legalCases    LegalCase[]
+  crisisReports CrisisReport[]
+  expertProfile Expert?
+  consultations Consultation[]
+}
+
+model Decision {
+  id               String   @id @default(uuid())
+  userId           String
+  profile          Profile  @relation(fields: [userId], references: [id])
+  problemStatement String
+  options          Json
+  aiResult         Json?
+  status           String   @default("draft")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model LegalCase {
+  id             String   @id @default(uuid())
+  userId         String
+  profile        Profile  @relation(fields: [userId], references: [id])
+  caseType       String
+  description    String
+  generatedSteps Json?
+  status         String   @default("open")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model CrisisReport {
+  id              String   @id @default(uuid())
+  userId          String
+  profile         Profile  @relation(fields: [userId], references: [id])
+  category        String // medical | cybercrime | financial_fraud
+  description     String
+  actionChecklist Json?
+  resolved        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Expert {
+  id        String   @id @default(uuid())
+  profileId String   @unique
+  profile   Profile  @relation(fields: [profileId], references: [id])
+  specialty String // lawyer | career_counselor | psychologist | financial_planner
+  verified  Boolean  @default(false)
+  rating    Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  consultations Consultation[]
+}
+
+model Consultation {
+  id          String             @id @default(uuid())
+  userId      String
+  profile     Profile            @relation(fields: [userId], references: [id])
+  expertId    String
+  expert      Expert             @relation(fields: [expertId], references: [id])
+  scheduledAt DateTime
+  status      ConsultationStatus @default(PENDING)
+  sessionType String // chat | video
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([userId])
+  @@index([expertId])
+}
