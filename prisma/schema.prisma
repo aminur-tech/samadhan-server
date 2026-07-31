@@ -35,6 +35,7 @@ model Profile {
   crisisReports CrisisReport[]
   expertProfile Expert?
   consultations Consultation[]
+  resumeAnalyses ResumeAnalysis[]
 }
 
 model Decision {
@@ -106,4 +107,42 @@ model Consultation {
 
   @@index([userId])
   @@index([expertId])
+}
+
+model ResumeAnalysis {
+  id                    String    @id @default(uuid())
+  userId                String
+  profile               Profile   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Job & Analysis Info
+  companyName           String?
+  jobTitle              String?
+  recruiterEmail        String?
+  jobDescription        String
+
+  // Scoring & ATS Results
+  atsScore              Int       @default(0)
+  matchedSkills         String[]  @default([])
+  missingSkills         String[]  @default([])
+  suggestions           String[]  @default([])
+
+  // Source Resume Data
+  originalResumeText    String
+  originalFileUrl       String?
+
+  // Generated Outputs
+  structuredResume      Json?
+  updatedResumeText     String?
+  optimizedResumeLatex  String?
+  optimizedResumePdfUrl String?
+  optimizedResumeTexUrl String?
+
+  coverLetter           String?
+  applicationEmail      String?
+
+  pdfGeneratedAt        DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
 }

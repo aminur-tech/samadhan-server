@@ -21,7 +21,6 @@ export function createApp() {
   app.use(morgan(env.NODE_ENV === "development" ? "dev" : "combined"));
 
   app.use("/api", apiRoutes);
-  
   app.get("/", (_, res) => {
   const routes = expressListEndpoints(app).map((route) => ({
     methods: route.methods,

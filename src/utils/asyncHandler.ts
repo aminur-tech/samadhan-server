@@ -1,13 +1,21 @@
-import { NextFunction, Request, Response } from "express";
+import { NextFunction, Request, Response, RequestHandler } from "express";
 
-type AsyncRouteHandler = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
+// This is the actual signature of our controller methods.
+// They take a request and response, and return a promise.
+// They don't use `next` directly.
+type ControllerMethod<Req extends Request = Request> = (
+  req: Req,
+  res: Response
+) => Promise<any>;
 
 /**
- * Wraps an async Express handler so rejected promises are forwarded to
+ * Wraps an async Express controller method so rejected promises are forwarded to
  * the error-handling middleware instead of crashing the process.
  */
-export function asyncHandler(fn: AsyncRouteHandler) {
+export function asyncHandler<Req extends Request>(fn: ControllerMethod<Req>): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
-    fn(req, res, next).catch(next);
+    // We cast the request and call the controller method.
+    // The `.catch(next)` is the crucial part that handles async errors.
+    fn(req as Req, res).catch(next);
   };
 }

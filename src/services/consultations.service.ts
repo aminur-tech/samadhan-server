@@ -1,15 +1,17 @@
-import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { AppError } from "../middleware/error.middleware";
 import { CreateConsultationInput } from "../schemas/consultation.schema";
 
-type ConsultationStatus = Prisma.$Enums.ConsultationStatus;
-const ConsultationStatus = {
-  PENDING: "PENDING",
-  CONFIRMED: "CONFIRMED",
-  COMPLETED: "COMPLETED",
-  CANCELLED: "CANCELLED",
-} as const satisfies Record<string, ConsultationStatus>;
+type Role = "USER" | "EXPERT" | "ADMIN";
+type ConsultationStatus = "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED";
+
+// The Prisma namespace is not consistently exported in all environments.
+// To robustly get the type for the transaction client, we can derive it.
+// This is equivalent to the official `Prisma.TransactionClient` type.
+type TransactionClient = Omit<
+  typeof prisma,
+  "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends"
+>;
 
 export async function listExperts(specialty?: string) {
   return prisma.expert.findMany({
@@ -44,7 +46,7 @@ export async function createConsultation(userId: string, input: CreateConsultati
     throw new AppError("Expert not found or not verified", 404);
   }
 
-  return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+  return prisma.$transaction(async (tx: TransactionClient) => {
     let conflicting: unknown[];
     try {
       conflicting = await tx.$queryRaw`
@@ -69,7 +71,7 @@ export async function createConsultation(userId: string, input: CreateConsultati
         expertId: input.expertId,
         scheduledAt: input.scheduledAt,
         sessionType: input.sessionType,
-        status: ConsultationStatus.PENDING,
+        status: "PENDING",
       },
     });
   });
@@ -85,7 +87,7 @@ export async function listConsultationsForUser(userId: string) {
 
 export async function updateConsultationStatus(
   userId: string,
-  role: string,
+  role: Role,
   id: string,
   status: ConsultationStatus
 ) {
@@ -105,7 +107,7 @@ export async function updateConsultationStatus(
     throw new AppError("Not authorized to update this consultation", 403);
   }
 
-  if (isOwner && !isAssignedExpert && role !== "ADMIN" && status !== ConsultationStatus.CANCELLED) {
+  if (isOwner && !isAssignedExpert && role !== "ADMIN" && status !== "CANCELLED") {
     throw new AppError("Users may only cancel their own consultations", 403);
   }
 

@@ -7,9 +7,17 @@ declare global {
   var __prisma: PrismaClient | undefined;
 }
 
+const prismaUrl = new URL(env.DATABASE_URL);
+prismaUrl.searchParams.set("pgbouncer", "true");
+
 export const prisma =
   global.__prisma ??
   new PrismaClient({
+    datasources: {
+      db: {
+        url: prismaUrl.toString(),
+      },
+    },
     log: env.NODE_ENV === "development" ? ["query", "warn", "error"] : ["warn", "error"],
   });
 
