@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { CreateLegalCaseInput } from "../schemas/legal.schema";
 import { generateLegalSteps } from "./gemini.service";
@@ -14,7 +15,7 @@ export async function createLegalCase(userId: string, input: CreateLegalCaseInpu
       userId,
       caseType: input.caseType,
       description: input.description,
-      generatedSteps,
+      generatedSteps: JSON.parse(JSON.stringify(generatedSteps)) as unknown as Prisma.InputJsonValue,
       status: "open",
     },
   });

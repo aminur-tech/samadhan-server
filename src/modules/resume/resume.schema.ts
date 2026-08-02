@@ -61,5 +61,37 @@ export const GeneratePdfRequestSchema = z.object({
   analysisId: z.string().uuid("Invalid analysis ID format"),
 });
 
+export const GenerateResumePreviewSchema = z.object({
+  analysisId: z.string().uuid("Invalid analysis ID format"),
+  includeBase64: z.boolean().optional().default(false),
+});
+
+export const CoverLetterRequestSchema = z.object({
+  analysisId: z.string().uuid("Invalid analysis ID format"),
+  companyName: z.string().min(1),
+  hiringManager: z.string().optional(),
+  tone: z.enum(["professional", "confident", "warm", "concise"]).optional().default("professional"),
+  length: z.enum(["short", "medium", "long"]).optional().default("medium"),
+});
+
+export const OptimizeResumeRequestSchema = z.object({
+  analysisId: z.string().uuid("Invalid analysis ID format"),
+  jobDescription: z.string().min(1),
+});
+
+export const ApplyRequestSchema = z.object({
+  analysisId: z.string().uuid("Invalid analysis ID format"),
+  jobTitle: z.string().optional(),
+  companyName: z.string().optional(),
+  jobDescription: z.string().optional(),
+  source: z.string().optional(),
+  portal: z.enum(["greenhouse", "lever", "ashby", "workday", "generic"]).optional().default("generic"),
+  notes: z.string().optional(),
+});
+
 export type ResumeDocument = z.infer<typeof ResumeDocumentSchema>;
 export type GeneratePdfRequest = z.infer<typeof GeneratePdfRequestSchema>;
+export type GenerateResumePreviewRequest = z.infer<typeof GenerateResumePreviewSchema>;
+export type CoverLetterRequest = z.infer<typeof CoverLetterRequestSchema>;
+export type OptimizeResumeRequest = z.infer<typeof OptimizeResumeRequestSchema>;
+export type ApplyRequest = z.infer<typeof ApplyRequestSchema>;

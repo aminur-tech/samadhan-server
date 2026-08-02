@@ -14,6 +14,10 @@ router.use(requireAuth);
 
 router.post("/match", upload.single("file"), controller.matchResume);
 router.post("/generate-pdf", controller.generatePdf);
+router.post("/preview", controller.generatePreview);
+router.post("/cover-letter", controller.generateCoverLetter);
+router.post("/optimize", controller.optimizeResume);
+router.post("/apply", controller.applyForJob);
 router.get("/history", controller.getHistory);
 router.get("/history/:id", controller.getHistoryById);
 

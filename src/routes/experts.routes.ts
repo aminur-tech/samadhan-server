@@ -16,8 +16,8 @@ router.get("/", requireAuth, asyncHandler(expertsController.list));
 // elsewhere) can create/update their own expert profile
 router.post(
   "/me",
-  requireAuth,
-  requireRole("EXPERT", "ADMIN"),
+  requireAuth as any,
+  requireRole("EXPERT", "ADMIN") as any,
   validateBody(createExpertProfileSchema),
   asyncHandler(expertsController.createProfile)
 );

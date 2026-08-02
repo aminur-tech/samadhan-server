@@ -13,6 +13,34 @@ export interface CompilePdfResult {
   texString: string;
 }
 
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  if (typeof error === "string") {
+    return error;
+  }
+
+  return "Unknown LaTeX compilation error";
+}
+
+export function detectCompilerMissingError(error: unknown): boolean {
+  const message = getErrorMessage(error).toLowerCase();
+  return (
+    message.includes("enoent") ||
+    message.includes("command not found") ||
+    message.includes("not found") ||
+    message.includes("no such file or directory") ||
+    message.includes("the system cannot find the file specified")
+  );
+}
+
+export function getLatexCompilerInstallHint(compilerPath: string): string {
+  const compilerName = compilerPath.split(/[\\/]/).pop() || "pdflatex";
+  return `Install a LaTeX distribution such as TeX Live or MiKTeX and ensure ${compilerName} is available on PATH.`;
+}
+
 /**
  * Compiles LaTeX source text into a PDF buffer using a isolated temporary workspace.
  */
@@ -20,17 +48,16 @@ export async function compileLatexToPdf(texSource: string): Promise<CompilePdfRe
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "resume-latex-"));
   const texPath = path.join(tmpDir, "resume.tex");
   const pdfPath = path.join(tmpDir, "resume.pdf");
+  const compilerPath = process.env.LATEX_COMPILER_PATH || "pdflatex";
 
   try {
     // Write source file
     await fs.writeFile(texPath, texSource, "utf8");
 
     // Execute pdflatex safely using execFile (prevents shell injection)
-    const compilerPath = process.env.LATEX_COMPILER_PATH || "pdflatex";
-    
-    // Run twice for references if needed, with shell escape disabled
     await execFileAsync(compilerPath, [
       "-interaction=nonstopmode",
+      "-halt-on-error",
       "-no-shell-escape",
       "-output-directory", tmpDir,
       texPath
@@ -43,9 +70,21 @@ export async function compileLatexToPdf(texSource: string): Promise<CompilePdfRe
     const pdfBuffer = await fs.readFile(pdfPath);
     return { pdfBuffer, texString: texSource };
 
-  } catch (error: any) {
-    console.error("LaTeX Compilation Server Error Log:", error.stderr || error.message);
-    throw new Error("LATEX_COMPILATION_FAILED");
+  } catch (error: unknown) {
+    const errorMessage = getErrorMessage(error);
+    const stderrOutput = typeof error === "object" && error !== null && "stderr" in error
+      ? String((error as { stderr?: unknown }).stderr || "")
+      : "";
+
+    const fullErrorOutput = [errorMessage, stderrOutput].filter(Boolean).join("\n");
+
+    if (detectCompilerMissingError(error)) {
+      const hint = getLatexCompilerInstallHint(compilerPath);
+      throw new Error(`LATEX_COMPILER_NOT_AVAILABLE: ${hint}`);
+    }
+
+    console.error("LaTeX Compilation Server Error Log:", fullErrorOutput);
+    throw new Error(`LATEX_COMPILATION_FAILED: ${fullErrorOutput || "Unknown LaTeX compilation error"}`);
   } finally {
     // Clean up temporary workspace directory asynchronously
     await fs.remove(tmpDir).catch((err: any) => console.error("Temp cleanup error:", err));
@@ -65,7 +104,7 @@ export async function uploadGeneratedDocument(
   const filePath = `generated/${userId}/${analysisId}_optimized.${fileExtension}`;
   const contentType = fileExtension === "pdf" ? "application/pdf" : "text/x-tex";
 
-  const { data, error } = await supabaseAdmin.storage
+  const { error } = await supabaseAdmin.storage
     .from(bucket)
     .upload(filePath, buffer, {
       contentType,

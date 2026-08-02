@@ -6,7 +6,7 @@ import { ResumeDocument } from "./resume.schema";
 export function escapeLatex(value: string | null | undefined): string {
   if (!value) return "";
 
-  return value
+  return String(value)
     .replace(/\\/g, "\\textbackslash{}")
     .replace(/&/g, "\\&")
     .replace(/%/g, "\\%")
@@ -20,29 +20,58 @@ export function escapeLatex(value: string | null | undefined): string {
 }
 
 /**
+ * Safely encodes URL for \href parameter
+ */
+function escapeUrl(url: string | null | undefined): string {
+  if (!url) return "";
+  // Ensure http/https protocol prefix if missing
+  let safeUrl = url.trim();
+  if (safeUrl.startsWith("mailto:")) {
+    return safeUrl.replace(/%/g, "\\%").replace(/#/g, "\\#").replace(/_/g, "\\_");
+  }
+  if (!/^https?:\/\//i.test(safeUrl)) {
+    safeUrl = `https://${safeUrl}`;
+  }
+  return safeUrl.replace(/%/g, "\\%").replace(/#/g, "\\#").replace(/_/g, "\\_");
+}
+
+/**
  * Constructs a production-grade, ATS-parseable LaTeX resume.
  */
 export function buildLatexResume(resume: ResumeDocument): string {
   const name = escapeLatex(resume.name || "Candidate Name");
   const title = escapeLatex(resume.title || "");
-  
+
   // Contact details line construction
   const contactParts: string[] = [];
-  if (resume.contact.email) contactParts.push(`\\href{mailto:${resume.contact.email}}{${escapeLatex(resume.contact.email)}}`);
-  if (resume.contact.phone) contactParts.push(escapeLatex(resume.contact.phone));
-  if (resume.contact.location) contactParts.push(escapeLatex(resume.contact.location));
-  if (resume.contact.linkedin) contactParts.push(`\\href{${resume.contact.linkedin}}{LinkedIn}`);
-  if (resume.contact.github) contactParts.push(`\\href{${resume.contact.github}}{GitHub}`);
-  if (resume.contact.portfolio) contactParts.push(`\\href{${resume.contact.portfolio}}{Portfolio}`);
+  if (resume.contact?.email) {
+    const email = escapeLatex(resume.contact.email);
+    contactParts.push(`\\href{${escapeUrl(`mailto:${resume.contact.email}`)}}{${email}}`);
+  }
+  if (resume.contact?.phone) {
+    contactParts.push(escapeLatex(resume.contact.phone));
+  }
+  if (resume.contact?.location) {
+    contactParts.push(escapeLatex(resume.contact.location));
+  }
+  if (resume.contact?.linkedin) {
+    contactParts.push(`\\href{${escapeUrl(resume.contact.linkedin)}}{LinkedIn}`);
+  }
+  if (resume.contact?.github) {
+    contactParts.push(`\\href{${escapeUrl(resume.contact.github)}}{GitHub}`);
+  }
+  if (resume.contact?.portfolio) {
+    contactParts.push(`\\href{${escapeUrl(resume.contact.portfolio)}}{Portfolio}`);
+  }
 
-  const contactLine = contactParts.join(" $|$ ");
+  const contactLine = contactParts.join(" \\textbar{} ");
 
   // Summary Section
   let summarySection = "";
-  if (resume.summary) {
+  if (resume.summary?.trim()) {
     summarySection = `
 \\section*{Professional Summary}
-\\pbox{\\textwidth}{${escapeLatex(resume.summary)}}
+${escapeLatex(resume.summary.trim())}
 \\vspace{-5pt}
 `;
   }
@@ -51,10 +80,12 @@ export function buildLatexResume(resume: ResumeDocument): string {
   let skillsSection = "";
   if (resume.skills && resume.skills.length > 0) {
     const skillLines = resume.skills
-      .map((s: { category: string; items: string[] }) => `\\textbf{${escapeLatex(s.category)}:} ${s.items.map(escapeLatex).join(", ")}`)
+      .filter((s) => s.category && s.items?.length)
+      .map((s) => `\\textbf{${escapeLatex(s.category)}:} ${s.items.map(escapeLatex).join(", ")}`)
       .join(" \\\\\n");
-    
-    skillsSection = `
+
+    if (skillLines) {
+      skillsSection = `
 \\section*{Technical Skills}
 \\begin{itemize}[leftmargin=0.15in, label={}]
   \\small{\\item{
@@ -63,29 +94,32 @@ export function buildLatexResume(resume: ResumeDocument): string {
 \\end{itemize}
 \\vspace{-10pt}
 `;
+    }
   }
 
   // Experience Section
   let experienceSection = "";
   if (resume.experience && resume.experience.length > 0) {
-    const expItems = resume.experience.map((exp: { company: string; position: string; location?: string; startDate?: string; endDate?: string; bullets: string[] }) => {
-      const company = escapeLatex(exp.company);
-      const position = escapeLatex(exp.position);
-      const location = escapeLatex(exp.location || "");
-      const dates = escapeLatex([exp.startDate, exp.endDate].filter(Boolean).join(" -- "));
-      
-      const bullets = exp.bullets
-        .map((bullet: string) => `    \\item ${escapeLatex(bullet)}`)
-        .join("\n");
+    const expItems = resume.experience
+      .map((exp) => {
+        const company = escapeLatex(exp.company);
+        const position = escapeLatex(exp.position);
+        const location = escapeLatex(exp.location || "");
+        const dates = escapeLatex([exp.startDate, exp.endDate].filter(Boolean).join(" -- "));
 
-      return `
+        const validBullets = (exp.bullets || []).filter((b) => b && b.trim());
+        const bulletsContent =
+          validBullets.length > 0
+            ? `\\resumeItemListStart\n${validBullets.map((b) => `    \\item ${escapeLatex(b)}`).join("\n")}\n\\resumeItemListEnd`
+            : "";
+
+        return `
   \\resumeSubheading
     {${position}}{${dates}}
     {${company}}{${location}}
-  \\resumeItemListStart
-${bullets}
-  \\resumeItemListEnd`;
-    }).join("\n");
+  ${bulletsContent}`;
+      })
+      .join("\n");
 
     experienceSection = `
 \\section*{Professional Experience}
@@ -99,24 +133,26 @@ ${expItems}
   // Projects Section
   let projectsSection = "";
   if (resume.projects && resume.projects.length > 0) {
-    const projItems = resume.projects.map((proj: { name: string; technologies?: string; url?: string; bullets: string[] }) => {
-      const pName = escapeLatex(proj.name);
-      const tech = proj.technologies ? ` $|$ \\emph{${escapeLatex(proj.technologies)}}` : "";
-      const url = proj.url ? ` $|$ \\href{${proj.url}}{Link}` : "";
-      
-      const bullets = proj.bullets
-        .map((bullet: string) => `    \\item ${escapeLatex(bullet)}`)
-        .join("\n");
+    const projItems = resume.projects
+      .map((proj) => {
+        const pName = escapeLatex(proj.name);
+        const tech = proj.technologies ? ` \\textbar{} \\emph{${escapeLatex(proj.technologies)}}` : "";
+        const url = proj.url ? ` \\textbar{} \\href{${escapeUrl(proj.url)}}{Link}` : "";
 
-      return `
+        const validBullets = (proj.bullets || []).filter((b) => b && b.trim());
+        const bulletsContent =
+          validBullets.length > 0
+            ? `\\resumeItemListStart\n${validBullets.map((b) => `    \\item ${escapeLatex(b)}`).join("\n")}\n\\resumeItemListEnd`
+            : "";
+
+        return `
   \\item
   \\begin{tabularx}{\\linewidth}{X r}
     \\textbf{${pName}}${tech}${url} & \\\\
   \\end{tabularx}\\vspace{-5pt}
-  \\resumeItemListStart
-${bullets}
-  \\resumeItemListEnd`;
-    }).join("\n");
+  ${bulletsContent}`;
+      })
+      .join("\n");
 
     projectsSection = `
 \\section*{Projects}
@@ -127,20 +163,22 @@ ${projItems}
 `;
   }
 
-  // Education Section
+  // Education Section (Fixed argument ordering: Institution, Location, Degree, Dates)
   let educationSection = "";
   if (resume.education && resume.education.length > 0) {
-    const eduItems = resume.education.map((edu: { institution: string; degree: string; location?: string; startDate?: string; endDate?: string; details?: string }) => {
-      const inst = escapeLatex(edu.institution);
-      const deg = escapeLatex(edu.degree);
-      const loc = escapeLatex(edu.location || "");
-      const dates = escapeLatex([edu.startDate, edu.endDate].filter(Boolean).join(" -- "));
-      
-      return `
+    const eduItems = resume.education
+      .map((edu) => {
+        const inst = escapeLatex(edu.institution);
+        const deg = escapeLatex(edu.degree);
+        const loc = escapeLatex(edu.location || "");
+        const dates = escapeLatex([edu.startDate, edu.endDate].filter(Boolean).join(" -- "));
+
+        return `
   \\resumeSubheading
-    {${inst}}{${loc}}
-    {${deg}}{${dates}}`;
-    }).join("\n");
+    {${inst}}{${dates}}
+    {${deg}}{${loc}}`;
+      })
+      .join("\n");
 
     educationSection = `
 \\section*{Education}
@@ -154,8 +192,10 @@ ${eduItems}
   // Certifications Section
   let certsSection = "";
   if (resume.certifications && resume.certifications.length > 0) {
-    const certList = resume.certifications.map((c: string) => `\\item ${escapeLatex(c)}`).join("\n");
-    certsSection = `
+    const validCerts = resume.certifications.filter((c) => c && c.trim());
+    if (validCerts.length > 0) {
+      const certList = validCerts.map((c) => `\\item ${escapeLatex(c)}`).join("\n");
+      certsSection = `
 \\section*{Certifications}
 \\begin{itemize}[leftmargin=0.15in]
   \\small{
@@ -164,6 +204,7 @@ ${certList}
 \\end{itemize}
 \\vspace{-10pt}
 `;
+    }
   }
 
   return `\\documentclass[letterpaper,10pt]{article}

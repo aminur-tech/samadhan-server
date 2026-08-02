@@ -3,7 +3,6 @@ import { randomUUID } from "crypto";
 import { Pool } from "pg";
 
 import { supabaseAdmin } from "../lib/supabase";
-import { prisma } from "../lib/prisma";
 import { env } from "../config/env";
 
 // The Prisma Client's generated types are not consistently resolved in all environments.
@@ -44,11 +43,12 @@ export const requireAuth = async (
   req: Request,
   res: Response,
   next: NextFunction
-) => {
+): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ message: "Missing or invalid token" });
+      res.status(401).json({ message: "Missing or invalid token" });
+      return;
     }
 
     const token = authHeader.split(" ")[1];
@@ -60,7 +60,8 @@ export const requireAuth = async (
     } = await supabaseAdmin.auth.getUser(token);
 
     if (error || !authUser) {
-      return res.status(401).json({ message: "Unauthorized token" });
+      res.status(401).json({ message: "Unauthorized token" });
+      return;
     }
 
     // On-demand profile creation: every authenticated user must have a profile.
@@ -88,7 +89,8 @@ export const requireAuth = async (
 
     if (profiles.length === 0) {
       // This case should be virtually unreachable due to the logic above.
-      return res.status(500).json({ message: "Failed to find or create user profile." });
+      res.status(500).json({ message: "Failed to find or create user profile." });
+      return;
     }
     const profile = profiles[0];
 

@@ -336,7 +336,6 @@ Prioritize user safety and clarity. Keep each checklist action short and concret
 function buildResumeMatchPrompt(
   resumeText: string,
   jobDescription: string,
-  language: string,
 ): string {
   // The language instruction is part of the main system prompt for this one.
   return `${RESUME_TAILOR_SYSTEM_PROMPT}
@@ -420,12 +419,11 @@ export async function generateCrisisChecklist(
 export async function generateResumeMatch(
   resumeText: string,
   jobDescription: string,
-  language = "en",
 ) {
   const ai = await aiPromise;
   const response = await ai.models.generateContent({
     model: "gemini-3.5-flash",
-    contents: buildResumeMatchPrompt(resumeText, jobDescription, language),
+    contents: buildResumeMatchPrompt(resumeText, jobDescription),
     config: {
       responseMimeType: "application/json",
       responseSchema: resumeMatchSchema,

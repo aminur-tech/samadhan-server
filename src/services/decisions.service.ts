@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { CreateDecisionInput } from "../schemas/decision.schema";
 import { generateDecisionAnalysis } from "./gemini.service";
@@ -14,7 +15,7 @@ export async function createDecision(userId: string, input: CreateDecisionInput)
       userId,
       problemStatement: input.problemStatement,
       options: input.options,
-      aiResult,
+      aiResult: JSON.parse(JSON.stringify(aiResult)) as unknown as Prisma.InputJsonValue,
       status: "completed",
     },
   });

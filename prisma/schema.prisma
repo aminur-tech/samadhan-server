@@ -30,12 +30,176 @@ model Profile {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  decisions     Decision[]
-  legalCases    LegalCase[]
-  crisisReports CrisisReport[]
-  expertProfile Expert?
-  consultations Consultation[]
+  decisions      Decision[]
+  legalCases     LegalCase[]
+  crisisReports  CrisisReport[]
+  expertProfile  Expert?
+  consultations  Consultation[]
   resumeAnalyses ResumeAnalysis[]
+  resumes        Resume[]
+  jobs           Job[]
+  coverLetters   CoverLetter[]
+  applications   Application[]
+  generatedPdfs  GeneratedPDF[]
+  pdfAssets      PDFAsset[]
+}
+
+model Resume {
+  id        String   @id @default(uuid())
+  userId    String
+  profile   Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String?
+  summary   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  versions      ResumeVersion[]
+  scores        ResumeScore[]
+  coverLetters  CoverLetter[]
+  applications  Application[]
+  generatedPdfs GeneratedPDF[]
+  jobMatches    JobMatch[]
+
+  @@index([userId])
+}
+
+model ResumeVersion {
+  id        String   @id @default(uuid())
+  resumeId  String
+  resume    Resume   @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  version   Int      @default(1)
+  latex     String?
+  pdfUrl    String?
+  texUrl    String?
+  createdAt DateTime @default(now())
+
+  @@index([resumeId])
+}
+
+model ResumeScore {
+  id              String   @id @default(uuid())
+  resumeId        String
+  resume          Resume   @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  atsScore        Int      @default(0)
+  keywordMatch    Int      @default(0)
+  impactScore     Int      @default(0)
+  grammar         Int      @default(0)
+  formatting      Int      @default(0)
+  recommendations Json?
+  createdAt       DateTime @default(now())
+
+  @@index([resumeId])
+}
+
+model Job {
+  id          String   @id @default(uuid())
+  userId      String
+  profile     Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName String?
+  title       String?
+  description String
+  source      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  matches      JobMatch[]
+  applications Application[]
+
+  @@index([userId])
+}
+
+model JobMatch {
+  id              String   @id @default(uuid())
+  jobId           String
+  job             Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  resumeId        String?
+  resume          Resume?  @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  atsScore        Int      @default(0)
+  keywordMatch    Int      @default(0)
+  missingSkills   Json?
+  recommendations Json?
+  createdAt       DateTime @default(now())
+
+  @@index([jobId])
+}
+
+model CoverLetter {
+  id          String   @id @default(uuid())
+  userId      String
+  profile     Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumeId    String?
+  resume      Resume?  @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  companyName String
+  content     String
+  pdfUrl      String?
+  docxUrl     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Application {
+  id          String   @id @default(uuid())
+  userId      String
+  profile     Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumeId    String?
+  resume      Resume?  @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  jobId       String?
+  job         Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  companyName String?
+  jobTitle    String?
+  portal      String?
+  status      String   @default("applied")
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  history ApplicationHistory[]
+
+  @@index([userId])
+}
+
+model ApplicationHistory {
+  id            String      @id @default(uuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  status        String
+  note          String?
+  createdAt     DateTime    @default(now())
+
+  @@index([applicationId])
+}
+
+model GeneratedPDF {
+  id             String          @id @default(uuid())
+  userId         String
+  profile        Profile         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumeId       String?
+  resume         Resume?         @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  analysisId     String?
+  resumeAnalysis ResumeAnalysis? @relation(fields: [analysisId], references: [id], onDelete: SetNull)
+  kind           String
+  fileName       String
+  url            String
+  storageKey     String?
+  bytes          Int             @default(0)
+  createdAt      DateTime        @default(now())
+
+  @@index([userId])
+}
+
+model PDFAsset {
+  id        String   @id @default(uuid())
+  userId    String
+  profile   Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  fileName  String
+  url       String
+  bytes     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Decision {
@@ -110,25 +274,25 @@ model Consultation {
 }
 
 model ResumeAnalysis {
-  id                    String    @id @default(uuid())
-  userId                String
-  profile               Profile   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id      String  @id @default(uuid())
+  userId  String
+  profile Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Job & Analysis Info
-  companyName           String?
-  jobTitle              String?
-  recruiterEmail        String?
-  jobDescription        String
+  companyName    String?
+  jobTitle       String?
+  recruiterEmail String?
+  jobDescription String
 
   // Scoring & ATS Results
-  atsScore              Int       @default(0)
-  matchedSkills         String[]  @default([])
-  missingSkills         String[]  @default([])
-  suggestions           String[]  @default([])
+  atsScore      Int      @default(0)
+  matchedSkills String[] @default([])
+  missingSkills String[] @default([])
+  suggestions   String[] @default([])
 
   // Source Resume Data
-  originalResumeText    String
-  originalFileUrl       String?
+  originalResumeText String
+  originalFileUrl    String?
 
   // Generated Outputs
   structuredResume      Json?
@@ -137,12 +301,14 @@ model ResumeAnalysis {
   optimizedResumePdfUrl String?
   optimizedResumeTexUrl String?
 
-  coverLetter           String?
-  applicationEmail      String?
+  coverLetter      String?
+  applicationEmail Json?
 
-  pdfGeneratedAt        DateTime?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  pdfGeneratedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  generatedPdfs GeneratedPDF[]
 
   @@index([userId])
 }
